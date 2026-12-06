@@ -43,6 +43,35 @@
     }
     table.doc-table th, table.doc-table td { border: 1px solid #1e293b; padding: 6px 8px; }
     table.doc-table th { background-color: #f1f5f9; font-weight: 700; text-align: center; }
+	
+	/* Pengaturan Cetak A4 Presisi 2 Kolom x 4 Baris (8 Kartu per Halaman) */
+    @media print {
+      @page { size: A4 portrait; margin: 8mm; }
+      body { background: #fff !important; color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+      .main-content { margin-left: 0 !important; padding: 0 !important; padding-top: 0 !important; width: 100% !important; }
+      .a4-page { box-shadow: none !important; border: none !important; margin: 0 !important; padding: 0 !important; page-break-after: always; }
+      .a4-page:last-child { page-break-after: auto; }
+      
+      /* Grid 2x4 Kartu Peserta */
+      .kartu-grid-a4 {
+        display: grid !important;
+        grid-template-columns: repeat(2, 1fr) !important;
+        grid-template-rows: repeat(4, 67mm) !important; /* 4 baris x 67mm = 268mm (pas A4 297mm - margin) */
+        gap: 4mm !important;
+      }
+      .card-item {
+        height: 67mm !important;
+        box-sizing: border-box !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        padding: 2.5mm 3mm !important;
+      }
+      #container-kartu-panitia { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+      .table-wrapper { overflow: visible !important; }
+    }
+	
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800">
@@ -690,40 +719,73 @@
       const list = filterRuang === "ALL" ? appData.siswa : appData.siswa.filter(s => s.ruang === filterRuang);
       const p = appData.pengaturan;
 
-      const html = list.map(s => `
-        <div class="card-item bg-white border-2 border-slate-900 rounded-lg p-3 shadow-sm text-xs flex flex-col justify-between">
-          <div class="border-b-2 border-slate-900 pb-1.5 mb-2 text-center">
-            <div class="font-extrabold text-[11px] uppercase">${p.nama_sekolah}</div>
-            <div class="font-bold text-[10px] text-indigo-800 uppercase">KARTU PESERTA ${p.nama_ujian}</div>
-            <div class="text-[9px] text-slate-600">Tahun Ajaran ${p.tahun_ajaran}</div>
-          </div>
+      if (!list.length) {
+        document.getElementById("container-kartu-peserta").innerHTML = `<p class="text-slate-500 text-sm">Tidak ada data peserta.</p>`;
+        return;
+      }
 
-          <div class="flex gap-2.5 sm:gap-3 items-start my-1">
-            <img src="${convertDriveDirect(s.foto_url) || AVATAR_PLACEHOLDER}" onerror="this.src='${AVATAR_PLACEHOLDER}'"
-              class="w-16 h-20 sm:w-20 sm:h-24 object-cover border border-slate-400 rounded bg-slate-100 shrink-0" />
-            <table class="w-full text-[11px] leading-snug">
-              <tr><td class="w-20 sm:w-24 font-semibold">No. Peserta</td><td>: <strong>${s.no_peserta}</strong></td></tr>
-              <tr><td class="font-semibold">NISN</td><td>: ${s.nisn || "-"}</td></tr>
-              <tr><td class="font-semibold">Nama</td><td>: <strong>${s.nama}</strong></td></tr>
-              <tr><td class="font-semibold">Kelas</td><td>: ${s.kelas}</td></tr>
-              <tr><td class="font-semibold">Ruang/Meja</td><td>: <span class="px-1.5 py-0.5 bg-slate-900 text-white rounded font-bold text-[10px]">${s.ruang} / ${s.no_meja}</span></td></tr>
-            </table>
-          </div>
+      // Hilangkan class grid pada container luar karena grid dipindah ke dalam tiap halaman A4
+      const outerContainer = document.getElementById("container-kartu-peserta");
+      outerContainer.className = "space-y-6";
 
-          <div class="flex justify-between items-end mt-2 pt-2 border-t border-dashed border-slate-300 text-[10px] gap-2">
-            <div class="text-slate-500 italic leading-tight">Harap dibawa saat ujian berlangsung.</div>
-            <div class="text-center shrink-0">
-              <div>${p.tanggal_cetak}</div>
-              <div>Kepala Sekolah,</div>
-              <div class="h-7"></div>
-              <div class="font-bold underline">${p.kepala_sekolah}</div>
-              <div>NIP. ${p.nip_kepsek}</div>
+      // Bagi daftar siswa menjadi kelompok berisi maksimal 8 siswa (2 kolom x 4 baris) per halaman A4
+      const perHalaman = 8;
+      const halamanList = [];
+      for (let i = 0; i < list.length; i += perHalaman) {
+        halamanList.push(list.slice(i, i + perHalaman));
+      }
+
+      const html = halamanList.map((grupSiswa, pageIdx) => {
+        const kartuHtml = grupSiswa.map(s => `
+          <div class="card-item bg-white border-2 border-slate-900 rounded-md p-2.5 shadow-sm text-xs flex flex-col justify-between overflow-hidden">
+            <!-- Kop Kartu -->
+            <div class="border-b-2 border-slate-900 pb-1 mb-1.5 text-center leading-tight">
+              <div class="font-extrabold text-[10px] uppercase tracking-tight">${p.nama_sekolah}</div>
+              <div class="font-bold text-[9.5px] text-indigo-800 uppercase">KARTU PESERTA ${p.nama_ujian}</div>
+              <div class="text-[8.5px] text-slate-600">Tahun Ajaran ${p.tahun_ajaran}</div>
+            </div>
+
+            <!-- Isi Foto & Biodata -->
+            <div class="flex gap-2.5 items-center my-auto">
+              <img src="${convertDriveDirect(s.foto_url) || AVATAR_PLACEHOLDER}" onerror="this.src='${AVATAR_PLACEHOLDER}'"
+                class="w-[18mm] h-[23mm] object-cover border border-slate-400 rounded-xs bg-slate-100 shrink-0" />
+              <table class="w-full text-[10px] leading-[1.3]">
+                <tr><td class="w-16 font-semibold">No. Peserta</td><td>: <strong>${s.no_peserta}</strong></td></tr>
+                <tr><td class="font-semibold">NISN</td><td>: ${s.nisn || "-"}</td></tr>
+                <tr><td class="font-semibold">Nama</td><td class="line-clamp-1">: <strong>${s.nama}</strong></td></tr>
+                <tr><td class="font-semibold">Kelas</td><td>: ${s.kelas}</td></tr>
+                <tr><td class="font-semibold">Ruang/Meja</td><td>: <span class="px-1 py-0.2 bg-slate-900 text-white rounded font-bold text-[9px]">${s.ruang} / ${s.no_meja}</span></td></tr>
+              </table>
+            </div>
+
+            <!-- Footer & TTD -->
+            <div class="flex justify-between items-end mt-1.5 pt-1 border-t border-dashed border-slate-300 text-[8.5px] leading-tight gap-2">
+              <div class="text-slate-500 italic max-w-[45%]">Harap dibawa saat ujian berlangsung.</div>
+              <div class="text-center shrink-0">
+                <div>${p.tanggal_cetak}</div>
+                <div>Kepala Sekolah,</div>
+                <div class="h-5"></div>
+                <div class="font-bold underline">${p.kepala_sekolah}</div>
+                <div>NIP. ${p.nip_kepsek}</div>
+              </div>
             </div>
           </div>
-        </div>
-      `).join("");
+        `).join("");
 
-      document.getElementById("container-kartu-peserta").innerHTML = html || `<p class="text-slate-500 text-sm">Tidak ada data peserta.</p>`;
+        return `
+          <div class="a4-page">
+            <div class="no-print text-[11px] font-semibold text-slate-400 mb-2 flex justify-between">
+              <span>Halaman Cetak ${pageIdx + 1} dari ${halamanList.length}</span>
+              <span>Format A4 (2 Kolom × 4 Baris = ${grupSiswa.length} Kartu)</span>
+            </div>
+            <div class="kartu-grid-a4 grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${kartuHtml}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      outerContainer.innerHTML = html;
     }
 
     function renderDaftarHadir() {
